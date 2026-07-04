@@ -5,13 +5,17 @@ function App() {
   const [chat, setChat] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const API_URL = import.meta.env.VITE_API_URL;
+  // Render API URL (falls back to Render if env variable is missing)
+  const API_URL =
+    import.meta.env.VITE_API_URL ||
+    "https://ai-it-service-agent-api.onrender.com";
 
   const sendMessage = async () => {
     if (!message.trim() || loading) return;
 
     const userText = message.trim();
 
+    // Add user's message
     setChat((prev) => [
       ...prev,
       {
@@ -35,7 +39,7 @@ function App() {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP Error: ${response.status}`);
+        throw new Error(`HTTP ${response.status}`);
       }
 
       const data = await response.json();
@@ -83,7 +87,7 @@ function App() {
 
         {loading && (
           <div className="message bot">
-            Thinking...
+            🤖 Thinking...
           </div>
         )}
       </div>
