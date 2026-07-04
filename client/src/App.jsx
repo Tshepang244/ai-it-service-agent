@@ -5,6 +5,8 @@ function App() {
   const [chat, setChat] = useState([]);
   const [loading, setLoading] = useState(false);
 
+  const API_URL = import.meta.env.VITE_API_URL;
+
   const sendMessage = async () => {
     if (!message.trim() || loading) return;
 
@@ -22,7 +24,7 @@ function App() {
     setLoading(true);
 
     try {
-      const response = await fetch("/chat", {
+      const response = await fetch(`${API_URL}/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -33,7 +35,7 @@ function App() {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(`HTTP Error: ${response.status}`);
       }
 
       const data = await response.json();
@@ -55,7 +57,7 @@ function App() {
         {
           role: "bot",
           text:
-            "⚠️ Unable to reach the AI server. Please try again.",
+            "⚠️ Unable to connect to the AI service. Please try again.",
         },
       ]);
     } finally {

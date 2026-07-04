@@ -1,22 +1,29 @@
 require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const chatbot = require("./chatbot");
 
 const app = express();
 
+// Middleware
 app.use(cors());
 app.use(express.json());
 
+// Health Check
 app.get("/", (req, res) => {
-  res.send("AI Helpdesk Chatbot Running");
+  res.json({
+    success: true,
+    message: "AI Helpdesk API is running 🚀",
+  });
 });
 
+// Chat Route
 app.use("/chat", chatbot);
 
-// IMPORTANT: THIS MUST EXIST
-const PORT = 3000;
+// Use Render's PORT or localhost
+const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`✅ Server running on port ${PORT}`);
 });
