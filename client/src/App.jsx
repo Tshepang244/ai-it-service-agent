@@ -3,33 +3,63 @@ import { useState } from "react";
 function App() {
   const [message, setMessage] = useState("");
   const [chat, setChat] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   const sendMessage = async () => {
-    if (!message.trim()) return;
+    if (!message.trim() || loading) return;
 
-    const userText = message;
+    const userText = message.trim();
+
+    setChat((prev) => [
+      ...prev,
+      {
+        role: "user",
+        text: userText,
+      },
+    ]);
+
     setMessage("");
-
-    setChat((prev) => [...prev, { role: "user", text: userText }]);
+    setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:3000/chat", {
+      const response = await fetch("/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userText }),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: userText,
+        }),
       });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
 
       const data = await response.json();
 
       setChat((prev) => [
         ...prev,
-        { role: "bot", text: data.response },
+        {
+          role: "bot",
+          text:
+            data.response ||
+            "⚠️ No response received from the AI assistant.",
+        },
       ]);
     } catch (error) {
+      console.error("Chat Error:", error);
+
       setChat((prev) => [
         ...prev,
-        { role: "bot", text: "Server not reachable" },
+        {
+          role: "bot",
+          text:
+            "⚠️ Unable to reach the AI server. Please try again.",
+        },
       ]);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -48,15 +78,30 @@ function App() {
             {c.text}
           </div>
         ))}
+
+        {loading && (
+          <div className="message bot">
+            Thinking...
+          </div>
+        )}
       </div>
 
       <div className="input-area">
         <input
+          type="text"
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
           placeholder="Type IT issue..."
+          onChange={(e) => setMessage(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              sendMessage();
+            }
+          }}
         />
-        <button onClick={sendMessage}>Send</button>
+
+        <button onClick={sendMessage} disabled={loading}>
+          {loading ? "Sending..." : "Send"}
+        </button>
       </div>
     </div>
   );
