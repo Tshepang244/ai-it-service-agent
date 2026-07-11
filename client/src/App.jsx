@@ -1,248 +1,158 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import "./App.css";
+import Sidebar from "./components/Sidebar";
+import TopBar from "./components/TopBar";
+import ChatPanel from "./components/ChatPanel";
+import RightPanel from "./components/RightPanel";
+import StatsFooter from "./components/StatsFooter";
+import { NAV_ITEMS } from "./lib/nav";
+import {
+  INCIDENT_START,
+  STORAGE_KEY,
+  THEME_KEY,
+  nowStamp,
+  formatTime,
+  formatTicketNumber,
+  exportAllChat,
+  exportIncident,
+} from "./lib/incidentUtils";
 
 /* ------------------------------------------------------------------ */
-/*  CONFIG — the only thing you may need to point at your Render URL. */
+/*  CONFIG — the only thing you may need to point at your backend.    */
 /*  Nothing about the request/response contract below has changed.    */
 /* ------------------------------------------------------------------ */
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/chat";
-
-const STORAGE_KEY = "helpdesk.chat.v1";
-const INCIDENT_START = 100000; // first ticket will be INC-100001
-
-/* ------------------------------------------------------------------ */
-/*  Badge dictionaries — purely presentational, derived from the      */
-/*  text the AI already returns. We never alter that text.            */
-/* ------------------------------------------------------------------ */
-const PRIORITY_MAP = [
-  { key: "critical", label: "Critical", emoji: "🟣", className: "priority-critical" },
-  { key: "high", label: "High", emoji: "🔴", className: "priority-high" },
-  { key: "medium", label: "Medium", emoji: "🟡", className: "priority-medium" },
-  { key: "low", label: "Low", emoji: "🟢", className: "priority-low" },
-];
-
-const CATEGORY_MAP = [
-  { key: "printer", label: "Printer", emoji: "🖨" },
-  { key: "network", label: "Network", emoji: "🌐" },
-  { key: "wifi", label: "WiFi", emoji: "📡" },
-  { key: "vpn", label: "VPN", emoji: "🔐" },
-  { key: "hardware", label: "Hardware", emoji: "💻" },
-  { key: "scanner", label: "Scanner", emoji: "🖱" },
-  { key: "password", label: "Password", emoji: "👤" },
-  { key: "email", label: "Email", emoji: "📧" },
-];
-
-/** Pull a priority + category badge out of the AI's existing response text.
- *  This is read-only parsing — it never mutates or hides the original text. */
-function deriveIncidentMeta(responseText = "") {
-  const text = responseText.toLowerCase();
-
-  const priorityLine = extractLine(responseText, "🚦") || "";
-  const categoryLine = extractLine(responseText, "🧠") || "";
-
-  const priority =
-    PRIORITY_MAP.find((p) => (priorityLine || text).toLowerCase().includes(p.key)) ||
-    PRIORITY_MAP.find((p) => text.includes(p.key));
-
-  const category =
-    CATEGORY_MAP.find((c) => (categoryLine || text).toLowerCase().includes(c.key)) ||
-    CATEGORY_MAP.find((c) => text.includes(c.key));
-
-  return {
-    priority: priority || { label: "Unclassified", emoji: "⚪", className: "priority-unknown" },
-    category: category || { label: "General IT", emoji: "🗂" },
-  };
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  "https://ai-it-service-agent-api.onrender.com/chat";
+function withActivity(bot, label) {
+  return { ...bot, activity: [...bot.activity, { id: crypto.randomUUID(), label, timestamp: nowStamp() }] };
 }
 
-function extractLine(text, marker) {
-  const line = text.split("\n").find((l) => l.includes(marker));
-  return line ? line.trim() : null;
-}
-
-function formatTicketNumber(n) {
-  return `INC-${n}`;
-}
-
-function nowStamp() {
-  return new Date().toISOString();
-}
-
-function formatTime(iso) {
-  try {
-    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "";
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/*  Typing indicator                                                   */
-/* ------------------------------------------------------------------ */
-function TypingIndicator() {
-  return (
-    <div className="message-row bot-row">
-      <div className="avatar bot-avatar">🤖</div>
-      <div className="bubble bot-bubble typing-bubble">
-        <span className="typing-text">AI is analysing your incident</span>
-        <span className="typing-dots">
-          <span className="dot" />
-          <span className="dot" />
-          <span className="dot" />
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Incident / bot message card                                        */
-/* ------------------------------------------------------------------ */
-function IncidentCard({ message }) {
-  const [copied, setCopied] = useState(false);
-  const { priority, category } = deriveIncidentMeta(message.text);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(message.text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      /* clipboard API unavailable — fail silently, UI still usable */
-    }
-  };
-
-  return (
-    <div className="message-row bot-row">
-      <div className="avatar bot-avatar">🤖</div>
-      <div className="bubble bot-bubble incident-card">
-        <div className="incident-header">
-          <div className="incident-id-block">
-            <span className="ticket-icon">🎫</span>
-            <span className="incident-id">{formatTicketNumber(message.ticketNumber)}</span>
-          </div>
-          <span className="incident-time">{formatTime(message.timestamp)}</span>
-        </div>
-
-        <div className="badge-row">
-          <span className={`badge ${priority.className || ""}`}>
-            {priority.emoji} {priority.label}
-          </span>
-          <span className="badge badge-category">
-            {category.emoji} {category.label}
-          </span>
-        </div>
-
-        <div className="incident-body">
-          {message.text.split("\n").map((line, i) => (
-            <p key={i} className={line.trim() === "" ? "line-spacer" : "line"}>
-              {line}
-            </p>
-          ))}
-        </div>
-
-        <button className="copy-btn" onClick={handleCopy} type="button">
-          {copied ? "✅ Copied" : "📋 Copy Solution"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function UserBubble({ message }) {
-  return (
-    <div className="message-row user-row">
-      <div className="bubble user-bubble">
-        <p className="line">{message.text}</p>
-        <span className="user-time">{formatTime(message.timestamp)}</span>
-      </div>
-      <div className="avatar user-avatar">🧑</div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  App                                                                 */
-/* ------------------------------------------------------------------ */
 export default function App() {
-  const [messages, setMessages] = useState([]);
+  const [threads, setThreads] = useState([]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState(null);
+
+  const [theme, setTheme] = useState("dark");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [activeNav, setActiveNav] = useState("dashboard");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedThreadId, setSelectedThreadId] = useState(null);
+  const [statusBannerVisible, setStatusBannerVisible] = useState(false);
 
   const scrollAnchorRef = useRef(null);
   const textareaRef = useRef(null);
+  const searchInputRef = useRef(null);
 
-  /* ---------- restore chat history on first load ---------- */
+  /* ---------- restore chat history + theme on first load ---------- */
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
+    const savedThreads = localStorage.getItem(STORAGE_KEY);
+    if (savedThreads) {
       try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setMessages(parsed);
+        const parsed = JSON.parse(savedThreads);
+        if (Array.isArray(parsed)) setThreads(parsed);
       } catch {
         /* corrupted storage — start fresh rather than crash */
       }
     }
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
   }, []);
 
-  /* ---------- persist on every change ---------- */
+  /* ---------- persist on change ---------- */
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
-  }, [messages]);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(threads));
+  }, [threads]);
+
+  useEffect(() => {
+    localStorage.setItem(THEME_KEY, theme);
+    document.documentElement.classList.toggle("light-theme", theme === "light");
+  }, [theme]);
+
+  /* ---------- keep a valid selected incident ---------- */
+  useEffect(() => {
+    if (!threads.some((t) => t.id === selectedThreadId)) {
+      const lastBot = [...threads].reverse().find((t) => t.bot);
+      setSelectedThreadId(lastBot ? lastBot.id : null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threads]);
 
   /* ---------- always scroll to newest message ---------- */
   useEffect(() => {
     scrollAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, isSending]);
+  }, [threads, isSending]);
 
-  const nextTicketNumber = useCallback(() => {
-    const botCount = messages.filter((m) => m.role === "bot").length;
-    return INCIDENT_START + botCount + 1;
-  }, [messages]);
+  const updateThread = useCallback((id, fn) => {
+    setThreads((prev) => prev.map((t) => (t.id === id ? fn(t) : t)));
+  }, []);
 
-  const handleSend = async () => {
-    const trimmed = input.trim();
-    if (!trimmed || isSending) return;
-
-    const userMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      text: trimmed,
-      timestamp: nowStamp(),
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
-    setInput("");
+  /* ---------- backend call — UNCHANGED CONTRACT: POST /chat -> { message } / { userMessage, response } ---------- */
+  const sendToBackend = async (threadId, text) => {
     setIsSending(true);
-    setError(null);
-
     try {
-      // ---- UNCHANGED CONTRACT: POST /chat -> { message } ----
       const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify({ message: text }),
       });
-
       if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
-
       const data = await res.json();
-      // ---- UNCHANGED CONTRACT: { userMessage, response } ----
-      const botMessage = {
-        id: crypto.randomUUID(),
-        role: "bot",
-        text: data.response,
-        timestamp: nowStamp(),
-        ticketNumber: nextTicketNumber(),
-      };
 
-      setMessages((prev) => [...prev, botMessage]);
-    } catch (err) {
-      setError("Couldn't reach the service desk. Please try again.");
+      setThreads((prev) => {
+        const ticket = INCIDENT_START + prev.filter((t) => t.bot).length + 1;
+        return prev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                error: null,
+                bot: {
+                  text: data.response,
+                  timestamp: nowStamp(),
+                  ticketNumber: ticket,
+                  status: "New",
+                  resolvedAt: null,
+                  escalated: false,
+                  helpful: null,
+                  notes: [],
+                  activity: [
+                    { id: crypto.randomUUID(), label: "Incident created", timestamp: nowStamp() },
+                    { id: crypto.randomUUID(), label: "AI recommended a solution", timestamp: nowStamp() },
+                  ],
+                },
+              }
+            : t
+        );
+      });
+      setSelectedThreadId(threadId);
+    } catch {
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === threadId ? { ...t, error: "Couldn't reach the service desk. Please try again." } : t
+        )
+      );
     } finally {
       setIsSending(false);
-      textareaRef.current?.focus();
     }
+  };
+
+  const handleSend = () => {
+    const trimmed = input.trim();
+    if (!trimmed || isSending) return;
+    const threadId = crypto.randomUUID();
+    setThreads((prev) => [
+      ...prev,
+      { id: threadId, userText: trimmed, userTimestamp: nowStamp(), bot: null, error: null },
+    ]);
+    setInput("");
+    sendToBackend(threadId, trimmed);
+  };
+
+  const handleRetry = (threadId) => {
+    const thread = threads.find((t) => t.id === threadId);
+    if (!thread || isSending) return;
+    setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, error: null } : t)));
+    sendToBackend(threadId, thread.userText);
   };
 
   const handleKeyDown = (e) => {
@@ -253,93 +163,145 @@ export default function App() {
   };
 
   const handleClearChat = () => {
-    setMessages([]);
+    setThreads([]);
     localStorage.removeItem(STORAGE_KEY);
+    setSelectedThreadId(null);
   };
 
-  const openTickets = messages.filter((m) => m.role === "bot").length;
+  const handleQuickAction = (action) => {
+    setActiveNav("dashboard");
+    if (action === "new") {
+      setTimeout(() => textareaRef.current?.focus(), 50);
+    } else if (action === "search") {
+      setTimeout(() => searchInputRef.current?.focus(), 50);
+    } else if (action === "status") {
+      setStatusBannerVisible(true);
+      setTimeout(() => setStatusBannerVisible(false), 2500);
+    }
+  };
+
+  /* ---------- incident card / right panel actions ---------- */
+  const cardActions = {
+    onSelect: (id) => setSelectedThreadId(id),
+    onCopy: (id) => updateThread(id, (t) => ({ ...t, bot: withActivity(t.bot, "Solution copied") })),
+    onSendToUser: (id) => updateThread(id, (t) => ({ ...t, bot: withActivity(t.bot, "Sent to user") })),
+    onHelpful: (id, val) =>
+      updateThread(id, (t) => ({ ...t, bot: { ...t.bot, helpful: t.bot.helpful === val ? null : val } })),
+    onStatusChange: (id, status) =>
+      updateThread(id, (t) => {
+        const resolvedAt = status === "Resolved" ? nowStamp() : null;
+        const withNewActivity = withActivity(t.bot, `Status changed to ${status}`);
+        return { ...t, bot: { ...withNewActivity, status, resolvedAt } };
+      }),
+    onRetry: handleRetry,
+  };
+
+  const panelActions = {
+    onAddNote: (id, text) =>
+      updateThread(id, (t) => {
+        const note = { id: crypto.randomUUID(), text, timestamp: nowStamp() };
+        const withNewActivity = withActivity(t.bot, "Internal note added");
+        return { ...t, bot: { ...withNewActivity, notes: [...withNewActivity.notes, note] } };
+      }),
+    onEscalate: (id) =>
+      updateThread(id, (t) => {
+        if (t.bot.escalated) return t;
+        const withNewActivity = withActivity(t.bot, "Escalated to Level 2 Support");
+        return { ...t, bot: { ...withNewActivity, escalated: true } };
+      }),
+    onExportIncident: (id) => {
+      const thread = threads.find((t) => t.id === id);
+      if (!thread) return;
+      exportIncident(thread);
+      updateThread(id, (t) => ({ ...t, bot: withActivity(t.bot, "Exported incident") }));
+    },
+  };
+
+  /* ---------- derived data for the shell ---------- */
+  const isImplementedView = NAV_ITEMS.find((n) => n.key === activeNav)?.implemented;
+
+  const filteredThreads = searchQuery.trim()
+    ? threads.filter((t) => {
+        const q = searchQuery.trim().toLowerCase();
+        const inUser = t.userText.toLowerCase().includes(q);
+        const inBot =
+          t.bot && (t.bot.text.toLowerCase().includes(q) || String(t.bot.ticketNumber).includes(q));
+        return inUser || inBot;
+      })
+    : threads;
+
+  const selectedThread = threads.find((t) => t.id === selectedThreadId) || null;
+
+  const openCount = threads.filter((t) => t.bot && t.bot.status !== "Resolved").length;
+
+  const activityFeed = threads
+    .filter((t) => t.bot)
+    .flatMap((t) => t.bot.activity.map((a) => ({ ...a, ticket: formatTicketNumber(t.bot.ticketNumber) })))
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+    .slice(0, 6)
+    .map((a) => ({ id: a.id, label: `${a.label} · ${a.ticket}`, time: formatTime(a.timestamp) }));
 
   return (
-    <div className="app-shell">
-      <div className="ambient-glow glow-a" />
-      <div className="ambient-glow glow-b" />
+    <div className="dashboard-shell">
+      <TopBar
+        onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchInputRef={searchInputRef}
+        openCount={openCount}
+        activityFeed={activityFeed}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+      />
 
-      {/* ---------------- Header ---------------- */}
-      <header className="app-header">
-        <div className="header-left">
-          <div className="brand-logo">🛡️</div>
-          <div className="brand-copy">
-            <h1>Service Desk AI</h1>
-            <p>Enterprise IT Support · Live Assistant</p>
-          </div>
-        </div>
-
-        <div className="header-right">
-          <div className="ticket-counter" title="Tickets generated this session">
-            <span className="counter-dot" />
-            {openTickets} {openTickets === 1 ? "ticket" : "tickets"} this session
-          </div>
-          <button className="clear-btn" onClick={handleClearChat} type="button">
-            🗑 Clear Chat
-          </button>
-        </div>
-      </header>
-
-      {/* ---------------- Conversation ---------------- */}
-      <main className="chat-window">
-        {messages.length === 0 && !isSending && (
-          <div className="empty-state">
-            <div className="empty-icon">🖥️</div>
-            <h2>Describe the issue you're facing</h2>
-            <p>
-              Try something like <em>"Printer not working"</em> or{" "}
-              <em>"Can't connect to VPN"</em>. Every response becomes a tracked incident.
-            </p>
-          </div>
-        )}
-
-        {messages.map((m) =>
-          m.role === "user" ? (
-            <UserBubble key={m.id} message={m} />
-          ) : (
-            <IncidentCard key={m.id} message={m} />
-          )
-        )}
-
-        {isSending && <TypingIndicator />}
-
-        {error && <div className="error-banner">⚠️ {error}</div>}
-
-        <div ref={scrollAnchorRef} />
-      </main>
-
-      {/* ---------------- Input bar ---------------- */}
-      <footer className="input-bar">
-        <textarea
-          ref={textareaRef}
-          className="chat-input"
-          placeholder="Describe your IT issue…"
-          value={input}
-          rows={1}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={isSending}
+      <div className="dashboard-body">
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          activeNav={activeNav}
+          onNavClick={setActiveNav}
+          onQuickAction={handleQuickAction}
         />
-        <button
-          className="send-btn"
-          onClick={handleSend}
-          disabled={isSending || !input.trim()}
-          type="button"
-        >
-          {isSending ? (
-            <>
-              <span className="spinner" /> Sending...
-            </>
-          ) : (
-            <>Send 🚀</>
-          )}
-        </button>
-      </footer>
+
+        {isImplementedView ? (
+          <div className="dashboard-main">
+            <div className="dashboard-content">
+              <ChatPanel
+                threads={filteredThreads}
+                isSending={isSending}
+                input={input}
+                onInputChange={setInput}
+                onKeyDown={handleKeyDown}
+                onSend={handleSend}
+                textareaRef={textareaRef}
+                scrollAnchorRef={scrollAnchorRef}
+                selectedThreadId={selectedThreadId}
+                actions={cardActions}
+                onClearChat={handleClearChat}
+                onExportChat={() => exportAllChat(threads)}
+                searchActive={searchQuery.trim().length > 0}
+              />
+              <RightPanel thread={selectedThread} actions={panelActions} />
+            </div>
+            <StatsFooter threads={threads} />
+          </div>
+        ) : (
+          <ComingSoonPanel label={NAV_ITEMS.find((n) => n.key === activeNav)?.label} />
+        )}
+      </div>
+
+      {statusBannerVisible && <div className="status-toast">✅ All systems operational</div>}
+    </div>
+  );
+}
+
+function ComingSoonPanel({ label }) {
+  return (
+    <div className="dashboard-main coming-soon-wrap">
+      <div className="coming-soon">
+        <div className="coming-soon-icon">🚧</div>
+        <h2>{label} is coming soon</h2>
+        <p>This sprint focused on the AI Chat Assistant. Head back to the Dashboard to keep working incidents.</p>
+      </div>
     </div>
   );
 }
