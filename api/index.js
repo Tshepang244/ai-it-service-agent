@@ -3,7 +3,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const chatbot = require("./chatbot");
-
+const incidents = require("./incidents");
 const app = express();
 
 // Middleware
@@ -20,7 +20,7 @@ app.get("/", (req, res) => {
 
 // Chat Route
 app.use("/chat", chatbot);
-
+app.use("/incidents", incidents);
 // Use Render's PORT or localhost
 const PORT = process.env.PORT || 3000;
 

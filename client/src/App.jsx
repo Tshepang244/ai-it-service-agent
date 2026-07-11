@@ -22,9 +22,7 @@ import {
 /*  CONFIG — the only thing you may need to point at your backend.    */
 /*  Nothing about the request/response contract below has changed.    */
 /* ------------------------------------------------------------------ */
-const API_URL =
-  import.meta.env.VITE_API_URL ||
-  "https://ai-it-service-agent-api.onrender.com/chat";
+const API_URL = import.meta.env.VITE_API_URL || "/chat";
 function withActivity(bot, label) {
   return { ...bot, activity: [...bot.activity, { id: crypto.randomUUID(), label, timestamp: nowStamp() }] };
 }
@@ -88,10 +86,12 @@ export default function App() {
     setThreads((prev) => prev.map((t) => (t.id === id ? fn(t) : t)));
   }, []);
 
-  /* ---------- backend call — UNCHANGED CONTRACT: POST /chat -> { message } / { userMessage, response } ---------- */
+  /* ---------- backend call — UNCHANGED CONTRACT: POST /chat -> { message } / { userMessage, response, incident } ---------- */
   const sendToBackend = async (threadId, text) => {
     setIsSending(true);
     try {
+      console.log("📤 SENDING TO:", API_URL, { message: text });
+
       const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -100,8 +100,17 @@ export default function App() {
       if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
       const data = await res.json();
 
+      console.log("📥 RESPONSE FROM BACKEND:", data);
+
       setThreads((prev) => {
-        const ticket = INCIDENT_START + prev.filter((t) => t.bot).length + 1;
+        // Prefer the REAL row Supabase returned. Only fabricate a ticket
+        // number if the backend genuinely didn't send one — if this
+        // fallback ever fires, /chat isn't returning `incident`.
+        const fallbackTicket = INCIDENT_START + prev.filter((t) => t.bot).length + 1;
+        const ticket = data.incident?.ticket_number ?? fallbackTicket;
+        const createdAt = data.incident?.created_at ?? nowStamp();
+        const status = data.incident?.status ?? "New";
+
         return prev.map((t) =>
           t.id === threadId
             ? {
@@ -109,15 +118,15 @@ export default function App() {
                 error: null,
                 bot: {
                   text: data.response,
-                  timestamp: nowStamp(),
+                  timestamp: createdAt,
                   ticketNumber: ticket,
-                  status: "New",
+                  status,
                   resolvedAt: null,
                   escalated: false,
                   helpful: null,
                   notes: [],
                   activity: [
-                    { id: crypto.randomUUID(), label: "Incident created", timestamp: nowStamp() },
+                    { id: crypto.randomUUID(), label: "Incident created", timestamp: createdAt },
                     { id: crypto.randomUUID(), label: "AI recommended a solution", timestamp: nowStamp() },
                   ],
                 },
@@ -263,51 +272,44 @@ export default function App() {
           onQuickAction={handleQuickAction}
         />
 
-       {activeNav === "incidents" ? (
-  <div className="dashboard-main">
-    <IncidentsView
-      threads={threads}
-      onOpenIncident={(id) => {
-        setSelectedThreadId(id);
-        setActiveNav("dashboard");
-      }}
-      onStatusChange={cardActions.onStatusChange}
-    />
-  </div>
-) : isImplementedView ? (
-  <div className="dashboard-main">
-    <div className="dashboard-content">
-      <ChatPanel
-        threads={filteredThreads}
-        isSending={isSending}
-        input={input}
-        onInputChange={setInput}
-        onKeyDown={handleKeyDown}
-        onSend={handleSend}
-        textareaRef={textareaRef}
-        scrollAnchorRef={scrollAnchorRef}
-        selectedThreadId={selectedThreadId}
-        actions={cardActions}
-        onClearChat={handleClearChat}
-        onExportChat={() => exportAllChat(threads)}
-        searchActive={searchQuery.trim().length > 0}
-      />
+        {activeNav === "incidents" ? (
+          <div className="dashboard-main">
+            <IncidentsView
+              threads={threads}
+              onOpenIncident={(id) => {
+                setSelectedThreadId(id);
+                setActiveNav("dashboard");
+              }}
+              onStatusChange={cardActions.onStatusChange}
+            />
+          </div>
+        ) : isImplementedView ? (
+          <div className="dashboard-main">
+            <div className="dashboard-content">
+              <ChatPanel
+                threads={filteredThreads}
+                isSending={isSending}
+                input={input}
+                onInputChange={setInput}
+                onKeyDown={handleKeyDown}
+                onSend={handleSend}
+                textareaRef={textareaRef}
+                scrollAnchorRef={scrollAnchorRef}
+                selectedThreadId={selectedThreadId}
+                actions={cardActions}
+                onClearChat={handleClearChat}
+                onExportChat={() => exportAllChat(threads)}
+                searchActive={searchQuery.trim().length > 0}
+              />
 
-      <RightPanel
-        thread={selectedThread}
-        actions={panelActions}
-      />
-    </div>
+              <RightPanel thread={selectedThread} actions={panelActions} />
+            </div>
 
-    <StatsFooter threads={threads} />
-  </div>
-) : (
-  <ComingSoonPanel
-    label={
-      NAV_ITEMS.find((n) => n.key === activeNav)?.label
-    }
-  />
-)}
+            <StatsFooter threads={threads} />
+          </div>
+        ) : (
+          <ComingSoonPanel label={NAV_ITEMS.find((n) => n.key === activeNav)?.label} />
+        )}
       </div>
 
       {statusBannerVisible && <div className="status-toast">✅ All systems operational</div>}

@@ -12,6 +12,7 @@
     "dev": "concurrently \"npm run server\" \"npm run client\""
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.110.2",
     "axios": "^1.18.1",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
