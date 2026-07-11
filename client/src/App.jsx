@@ -5,6 +5,7 @@ import TopBar from "./components/TopBar";
 import ChatPanel from "./components/ChatPanel";
 import RightPanel from "./components/RightPanel";
 import StatsFooter from "./components/StatsFooter";
+import IncidentsView from "./components/IncidentsView";
 import { NAV_ITEMS } from "./lib/nav";
 import {
   INCIDENT_START,
@@ -262,31 +263,51 @@ export default function App() {
           onQuickAction={handleQuickAction}
         />
 
-        {isImplementedView ? (
-          <div className="dashboard-main">
-            <div className="dashboard-content">
-              <ChatPanel
-                threads={filteredThreads}
-                isSending={isSending}
-                input={input}
-                onInputChange={setInput}
-                onKeyDown={handleKeyDown}
-                onSend={handleSend}
-                textareaRef={textareaRef}
-                scrollAnchorRef={scrollAnchorRef}
-                selectedThreadId={selectedThreadId}
-                actions={cardActions}
-                onClearChat={handleClearChat}
-                onExportChat={() => exportAllChat(threads)}
-                searchActive={searchQuery.trim().length > 0}
-              />
-              <RightPanel thread={selectedThread} actions={panelActions} />
-            </div>
-            <StatsFooter threads={threads} />
-          </div>
-        ) : (
-          <ComingSoonPanel label={NAV_ITEMS.find((n) => n.key === activeNav)?.label} />
-        )}
+       {activeNav === "incidents" ? (
+  <div className="dashboard-main">
+    <IncidentsView
+      threads={threads}
+      onOpenIncident={(id) => {
+        setSelectedThreadId(id);
+        setActiveNav("dashboard");
+      }}
+      onStatusChange={cardActions.onStatusChange}
+    />
+  </div>
+) : isImplementedView ? (
+  <div className="dashboard-main">
+    <div className="dashboard-content">
+      <ChatPanel
+        threads={filteredThreads}
+        isSending={isSending}
+        input={input}
+        onInputChange={setInput}
+        onKeyDown={handleKeyDown}
+        onSend={handleSend}
+        textareaRef={textareaRef}
+        scrollAnchorRef={scrollAnchorRef}
+        selectedThreadId={selectedThreadId}
+        actions={cardActions}
+        onClearChat={handleClearChat}
+        onExportChat={() => exportAllChat(threads)}
+        searchActive={searchQuery.trim().length > 0}
+      />
+
+      <RightPanel
+        thread={selectedThread}
+        actions={panelActions}
+      />
+    </div>
+
+    <StatsFooter threads={threads} />
+  </div>
+) : (
+  <ComingSoonPanel
+    label={
+      NAV_ITEMS.find((n) => n.key === activeNav)?.label
+    }
+  />
+)}
       </div>
 
       {statusBannerVisible && <div className="status-toast">✅ All systems operational</div>}

@@ -140,14 +140,94 @@ export function deriveBadges(parsed, escalated) {
       ) || UNKNOWN_PRIORITY;
   }
 
-  const category =
-    CATEGORY_MAP.find((item) =>
-      categoryText.includes(item.key)
-    ) ||
-    CATEGORY_MAP.find((item) =>
-      raw.includes(item.key)
-    ) ||
-    UNKNOWN_CATEGORY;
+  // Specific device/application detection takes priority
+  const CATEGORY_RULES = [
+    {
+      label: "Scanner",
+      keywords: [
+        "scanner",
+        "barcode scanner",
+        "zebra scanner",
+        "scanning",
+        "not scanning",
+      ],
+    },
+    {
+      label: "Printer",
+      keywords: [
+        "printer",
+        "printing",
+        "print queue",
+        "paper jam",
+      ],
+    },
+    {
+      label: "VPN",
+      keywords: [
+        "vpn",
+        "virtual private network",
+      ],
+    },
+    {
+      label: "Network",
+      keywords: [
+        "network",
+        "ethernet",
+        "lan",
+        "connection",
+        "connectivity",
+      ],
+    },
+    {
+      label: "WiFi",
+      keywords: [
+        "wifi",
+        "wi-fi",
+        "wireless",
+      ],
+    },
+    {
+      label: "Email",
+      keywords: [
+        "email",
+        "outlook",
+        "mailbox",
+      ],
+    },
+    {
+      label: "Password",
+      keywords: [
+        "password",
+        "locked out",
+        "login",
+        "sign in",
+      ],
+    },
+  ];
+
+  const detectedRule = CATEGORY_RULES.find((rule) =>
+    rule.keywords.some((keyword) =>
+      raw.includes(keyword)
+    )
+  );
+
+  let category;
+
+  if (detectedRule) {
+    category =
+      CATEGORY_MAP.find(
+        (item) => item.label === detectedRule.label
+      ) || UNKNOWN_CATEGORY;
+  } else {
+    category =
+      CATEGORY_MAP.find((item) =>
+        categoryText.includes(item.key)
+      ) ||
+      CATEGORY_MAP.find((item) =>
+        raw.includes(item.key)
+      ) ||
+      UNKNOWN_CATEGORY;
+  }
 
   return {
     priority,
